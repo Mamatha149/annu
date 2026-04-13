@@ -1,51 +1,56 @@
 trigger:
-- main
+- main   # change if your branch is different
 
 pool:
-  vmImage: ubuntu-latest
+  vmImage: 'ubuntu-latest'
 
-steps:
-- task: NodeTool@0
-  inputs:
-    versionSpec: 'trigger:
-- main
+variables:
+  azureSubscription: 'your-service-connection-name'
+  appName: 'your-app-service-name'
+  nodeVersion: 'v18.14.0'
 
-pool:
-  vmImage: ubuntu-latest
+stages:
+- stage: Build
+  displayName: Build Stage
+  jobs:
+  - job: BuildJob
+    steps:
+    - task: NodeTool@0
+      inputs:
+        versionSpec: $(nodeVersion)
+      displayName: Install Node.js
 
-steps:
-- task: NodeTool@0
-  inputs:
-    versionSpec: 'v18.14.0'
+    - script: |
+        npm install
+        npm run build
+      displayName: Install dependencies & build
 
-- script: |
-    npm install
-    npm run build
+    - task: ArchiveFiles@2
+      inputs:
+        rootFolderOrFile: '$(System.DefaultWorkingDirectory)'
+        includeRootFolder: false
+        archiveType: zip
+        archiveFile: '$(Build.ArtifactStagingDirectory)/app.zip'
+        replaceExistingArchive: true
 
-- task: ArchiveFiles@2
-  inputs:
-    rootFolderOrFile: .
-    archiveType: zip
-    archiveFile: $(Build.ArtifactStagingDirectory)/app.zip
+    - publish: '$(Build.ArtifactStagingDirectory)/app.zip'
+      artifact: drop
 
-- task: PublishBuildArtifacts@1
-  inputs:
-    pathToPublish: $(Build.ArtifactStagingDirectory)
-    artifactName: drop
-'
+- stage: Deploy
+  displayName: Deploy Stage
+  dependsOn: Build
+  jobs:
+  - deployment: DeployWebApp
+    environment: 'production'
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - download: current
+            artifact: drop
 
-- script: |
-    npm install
-    npm run build
-
-- task: ArchiveFiles@2
-  inputs:
-    rootFolderOrFile: .
-    archiveType: zip
-    archiveFile: $(Build.ArtifactStagingDirectory)/app.zip
-
-- task: PublishBuildArtifacts@1
-  inputs:
-    pathToPublish: $(Build.ArtifactStagingDirectory)
-    artifactName: drop
-
+          - task: AzureWebApp@1
+            inputs:
+              azureSubscription: $(Azure subscription 1)
+              appName: $(ammu)
+              package: '$(Pipeline.Workspace)/drop/app.zip'
